@@ -12,7 +12,7 @@ import {
   fmtChg, 
   pctChange 
 } from "@/lib/market";
-import { useLiveQuotes, useAlerts, useWatchlist, useSecurityClearance, usePortfolio } from "@/lib/use-market";
+import { useLiveQuotes, useAlerts, useWatchlist, useSession, usePortfolio } from "@/lib/use-market";
 import { 
   TrendingUp, TrendingDown, DollarSign, FileText, 
   ArrowUpRight, Sliders, Bell, Check, Plus, Minus,
@@ -42,7 +42,8 @@ function CompanyPage() {
     );
   }
 
-  const { isInstitutional } = useSecurityClearance();
+  const { role } = useSession();
+  const isInstitutional = role === "Admin" || role === "Premium";
   const quotes = useLiveQuotes();
   const currentQuote = quotes[ticker] || symbol;
 

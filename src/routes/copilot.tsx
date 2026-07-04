@@ -2,7 +2,7 @@ import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { findSymbol, UNIVERSE } from "@/lib/market";
-import { useSecurityClearance } from "@/lib/use-market";
+import { useSession } from "@/lib/use-market";
 import { Sparkles, Send, Library, Plus, ArrowRight, HelpCircle, FileText, Compass, ExternalLink } from "lucide-react";
 
 export const Route = createFileRoute("/copilot")({
@@ -36,7 +36,8 @@ const DEFAULT_CITATIONS = [
 
 function CopilotPage() {
   const search = useSearch({ from: "/copilot" }) as SearchParams;
-  const { isInstitutional } = useSecurityClearance();
+  const { role } = useSession();
+  const isInstitutional = role === "Admin" || role === "Premium";
 
   const [messages, setMessages] = useState<Message[]>([
     {
