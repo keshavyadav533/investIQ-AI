@@ -18,11 +18,26 @@ import {
   ArrowUpRight, Sliders, Bell, Check, Plus, Minus,
   Download, Printer, AlertTriangle, HelpCircle, Users
 } from "lucide-react";
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from "recharts";
+import { 
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, 
+  BarChart, Bar, LineChart, Line, Legend, ReferenceLine, ComposedChart
+} from "recharts";
 
 export const Route = createFileRoute("/company/$ticker")({
   component: CompanyPage,
 });
+
+const LOCAL_DIVIDENDS: Record<string, number> = {
+  AAPL: 0.96,
+  MSFT: 3.00,
+  KO: 1.94,
+  JPM: 4.60,
+  AVGO: 21.20,
+  XOM: 3.80,
+  COST: 4.60,
+  UNH: 7.52,
+  LLY: 5.20,
+};
 
 function CompanyPage() {
   const { ticker } = useParams({ from: "/company/$ticker" });
@@ -57,11 +72,18 @@ function CompanyPage() {
   // Chart settings
   const [showMa, setShowMa] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
+  const [indicator, setIndicator] = useState<"none" | "bollinger" | "rsi" | "macd">("none");
 
   // DCF Sliders state
   const [growthRate, setGrowthRate] = useState(12); // in %
   const [operatingMargin, setOperatingMargin] = useState(20); // in %
   const [wacc, setWacc] = useState(9.5); // discount rate in %
+
+  // Valuation model selector
+  const [valuationModel, setValuationModel] = useState<"dcf" | "graham" | "ddm">("dcf");
+  const [grahamCoef, setGrahamCoef] = useState(22.5); // standard Graham multiplier
+  const [ddmGrowth, setDdmGrowth] = useState(4.5); // expected dividend growth rate
+  const [ddmDiscount, setDdmDiscount] = useState(8.5); // expected rate of return (r)
 
   // Alert Form state
   const [alertType, setAlertType] = useState<"above" | "below">("above");
@@ -76,8 +98,93 @@ function CompanyPage() {
   // Accounting GAAP vs IFRS
   const [accountingStandard, setAccountingStandard] = useState<"GAAP" | "IFRS">("GAAP");
 
-  // Load Programmatic Datasets
-  const history = useMemo(() => getHistoricalPrices(ticker), [ticker]);
+  // Load Programmatic Datasets with indicator calculations
+  const history = useMemo(() => {
+    const raw = getHistoricalPrices(ticker);
+    
+    // Add custom indicators dynamically
+    return raw.map((bar, idx) => {
+      // 1. Bollinger Bands (20 SMA middle, upper, lower)
+      let middle = bar.close;
+      let upper = bar.close;
+      let lower = bar.close;
+      if (idx >= 19) {
+        const slice = raw.slice(idx - 19, idx + 1);
+        const sum = slice.reduce((acc, b) => acc + b.close, 0);
+        middle = sum / 20;
+
+        const mean = middle;
+        const squareDiffs = slice.map((b) => Math.pow(b.close - mean, 2));
+        const avgSquareDiff = squareDiffs.reduce((acc, d) => acc + d, 0) / 20;
+        const stdDev = Math.sqrt(avgSquareDiff);
+        upper = middle + (2 * stdDev);
+        lower = middle - (2 * stdDev);
+      } else {
+        const slice = raw.slice(0, idx + 1);
+        const sum = slice.reduce((acc, b) => acc + b.close, 0);
+        middle = sum / slice.length;
+        upper = middle * 1.03;
+        lower = middle * 0.97;
+      }
+
+      // 2. RSI (14 period)
+      let rsi = 50;
+      if (idx >= 14) {
+        let gains = 0;
+        let losses = 0;
+        for (let j = idx - 13; j <= idx; j++) {
+          const diff = raw[j].close - raw[j - 1].close;
+          if (diff > 0) gains += diff;
+          else losses -= diff;
+        }
+        const avgGain = gains / 14;
+        const avgLoss = losses / 14;
+        if (avgLoss === 0) {
+          rsi = 100;
+        } else {
+          const rs = avgGain / avgLoss;
+          rsi = 100 - (100 / (1 + rs));
+        }
+      }
+
+      // 3. MACD (EMA 12, EMA 26, Signal 9)
+      let ema12 = bar.close;
+      let ema26 = bar.close;
+      if (idx > 0) {
+        const sf12 = 2 / 13;
+        const sf26 = 2 / 27;
+        const prevEma12 = (raw[idx - 1] as any).ema12 ?? raw[idx - 1].close;
+        const prevEma26 = (raw[idx - 1] as any).ema26 ?? raw[idx - 1].close;
+        ema12 = bar.close * sf12 + prevEma12 * (1 - sf12);
+        ema26 = bar.close * sf26 + prevEma26 * (1 - sf26);
+      }
+      (bar as any).ema12 = ema12;
+      (bar as any).ema26 = ema26;
+      const macdLine = ema12 - ema26;
+      
+      let signalLine = macdLine;
+      if (idx > 0) {
+        const sf9 = 2 / 10;
+        const prevSignal = (raw[idx - 1] as any).signalLine ?? (raw[idx - 1] as any).macdLine ?? 0;
+        signalLine = macdLine * sf9 + prevSignal * (1 - sf9);
+      }
+      (bar as any).macdLine = macdLine;
+      (bar as any).signalLine = signalLine;
+      const macdHist = macdLine - signalLine;
+
+      return {
+        ...bar,
+        middle: Number(middle.toFixed(2)),
+        upper: Number(upper.toFixed(2)),
+        lower: Number(lower.toFixed(2)),
+        rsi: Number(rsi.toFixed(2)),
+        macd: Number(macdLine.toFixed(2)),
+        signal: Number(signalLine.toFixed(2)),
+        hist: Number(macdHist.toFixed(2)),
+      };
+    });
+  }, [ticker]);
+
   const financials = useMemo(() => getFinancialStatements(ticker), [ticker]);
   const insiderTrades = useMemo(() => getInsiderTrading(ticker), [ticker]);
   const earningsHistory = useMemo(() => getEarningsHistory(ticker), [ticker]);
@@ -124,6 +231,33 @@ function CompanyPage() {
     
     return Number(Math.max(1.0, fairValue).toFixed(2));
   }, [financials, growthRate, operatingMargin, wacc, symbol.price]);
+
+  // Graham Number intrinsic valuation model calculator
+  const grahamValuation = useMemo(() => {
+    if (financials.length === 0) return 0;
+    const latest = financials[financials.length - 1];
+    const eps = latest.eps || 2.5;
+    const bookValue = (latest.equity / 1.5); // proxy BVPS
+    const val = Math.sqrt(grahamCoef * Math.max(0.1, eps) * Math.max(0.1, bookValue));
+    return Number(val.toFixed(2));
+  }, [financials, grahamCoef]);
+
+  // DDM valuation calculator
+  const ddmValuation = useMemo(() => {
+    const baseDiv = LOCAL_DIVIDENDS[ticker] || 1.20;
+    const r = ddmDiscount / 100;
+    const g = ddmGrowth / 100;
+    if (r <= g) return 0;
+    const nextDiv = baseDiv * (1 + g);
+    const val = nextDiv / (r - g);
+    return Number(val.toFixed(2));
+  }, [ticker, ddmGrowth, ddmDiscount]);
+
+  const currentValuation = useMemo(() => {
+    if (valuationModel === "graham") return grahamValuation;
+    if (valuationModel === "ddm") return ddmValuation;
+    return dcfValuation;
+  }, [valuationModel, dcfValuation, grahamValuation, ddmValuation]);
 
   // AI Analyst Memo Content
   const aiMemoText = useMemo(() => {
@@ -253,7 +387,20 @@ Our model models an operating margin of ${operatingMargin}%. For every 100bps ex
             <div className="border border-ink p-5 bg-paper space-y-4">
               <div className="flex items-center justify-between text-xs font-mono border-b border-rule pb-2">
                 <span>30-Day Historical Trend (Regular Session Close)</span>
-                <div className="flex gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] text-muted-foreground uppercase">TECHNICALS:</span>
+                    <select 
+                      value={indicator} 
+                      onChange={(e) => setIndicator(e.target.value as any)}
+                      className="bg-transparent border border-ink py-0.5 px-2 font-mono text-[10px] cursor-pointer outline-none"
+                    >
+                      <option value="none">No Overlays</option>
+                      <option value="bollinger">Bollinger Bands</option>
+                      <option value="rsi">RSI Indicator</option>
+                      <option value="macd">MACD Signal</option>
+                    </select>
+                  </div>
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input 
                       type="checkbox" 
@@ -278,7 +425,7 @@ Our model models an operating margin of ${operatingMargin}%. For every 100bps ex
               {/* Chart container */}
               <div className="h-80 w-full mt-4 font-mono text-[11px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={history} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
+                  <ComposedChart data={history} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
                     <defs>
                       <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="var(--color-ink)" stopOpacity={0.12}/>
@@ -293,43 +440,110 @@ Our model models an operating margin of ${operatingMargin}%. For every 100bps ex
                     />
                     <Tooltip 
                       contentStyle={{ backgroundColor: "var(--color-paper)", border: "1px solid var(--color-ink)", fontFamily: "var(--font-mono)", fontSize: "11px" }}
-                      formatter={(value: any, name: string) => [name === "close" ? `$${value}` : value, name.toUpperCase()]}
                     />
                     <Area 
                       type="monotone" 
                       dataKey="close" 
+                      name="Close"
                       stroke="var(--color-ink)" 
                       strokeWidth={2} 
                       fillOpacity={1} 
                       fill="url(#chartGradient)" 
                     />
                     {showMa && (
-                      <Area 
+                      <Line 
                         type="monotone" 
                         dataKey="ma50" 
+                        name="MA(5)"
                         stroke="var(--color-positive)" 
                         strokeWidth={1} 
                         strokeDasharray="4 4"
-                        fill="none" 
+                        dot={false}
                       />
                     )}
                     {showMa && (
-                      <Area 
+                      <Line 
                         type="monotone" 
                         dataKey="ma200" 
+                        name="MA(12)"
                         stroke="var(--color-negative)" 
                         strokeWidth={1} 
                         strokeDasharray="4 4"
-                        fill="none" 
+                        dot={false}
                       />
                     )}
-                  </AreaChart>
+                    {indicator === "bollinger" && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="upper" 
+                        name="Boll Upper"
+                        stroke="#8b5cf6" 
+                        strokeWidth={1} 
+                        strokeDasharray="3 3"
+                        dot={false}
+                      />
+                    )}
+                    {indicator === "bollinger" && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="middle" 
+                        name="Boll Middle (20)"
+                        stroke="#8b5cf6" 
+                        strokeWidth={1.2} 
+                        dot={false}
+                      />
+                    )}
+                    {indicator === "bollinger" && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="lower" 
+                        name="Boll Lower"
+                        stroke="#8b5cf6" 
+                        strokeWidth={1} 
+                        strokeDasharray="3 3"
+                        dot={false}
+                      />
+                    )}
+                  </ComposedChart>
                 </ResponsiveContainer>
               </div>
 
+              {/* Technical Indicator Panel */}
+              {indicator === "rsi" && (
+                <div className="h-28 w-full border-t border-rule/50 pt-2 font-mono text-[10px]">
+                  <div className="text-[9px] text-muted-foreground uppercase mb-1 font-bold">Relative Strength Index (RSI 14)</div>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={history} margin={{ left: -10, right: 10, top: 5, bottom: 5 }}>
+                      <XAxis dataKey="date" hide />
+                      <YAxis domain={[0, 100]} stroke="var(--color-muted-foreground)" ticks={[30, 50, 70]} />
+                      <Tooltip contentStyle={{ backgroundColor: "var(--color-paper)", border: "1px solid var(--color-ink)", fontSize: "10px" }} />
+                      <ReferenceLine y={70} stroke="var(--color-negative)" strokeDasharray="3 3" label={{ value: "Overbought", position: "insideTopRight", fill: "var(--color-negative)", fontSize: 8 }} />
+                      <ReferenceLine y={30} stroke="var(--color-positive)" strokeDasharray="3 3" label={{ value: "Oversold", position: "insideBottomRight", fill: "var(--color-positive)", fontSize: 8 }} />
+                      <Line type="monotone" dataKey="rsi" name="RSI" stroke="var(--color-ink)" strokeWidth={1.5} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+
+              {indicator === "macd" && (
+                <div className="h-28 w-full border-t border-rule/50 pt-2 font-mono text-[10px]">
+                  <div className="text-[9px] text-muted-foreground uppercase mb-1 font-bold">MACD (12, 26, 9)</div>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={history} margin={{ left: -10, right: 10, top: 5, bottom: 5 }}>
+                      <XAxis dataKey="date" hide />
+                      <YAxis stroke="var(--color-muted-foreground)" />
+                      <Tooltip contentStyle={{ backgroundColor: "var(--color-paper)", border: "1px solid var(--color-ink)", fontSize: "10px" }} />
+                      <Bar dataKey="hist" name="Histogram" fill="var(--color-muted-foreground)" opacity={0.4} />
+                      <Line type="monotone" dataKey="macd" name="MACD" stroke="var(--color-ink)" strokeWidth={1.2} dot={false} />
+                      <Line type="monotone" dataKey="signal" name="Signal" stroke="#ef4444" strokeWidth={1} dot={false} />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+
               {/* Volume Bars */}
               {showVolume && (
-                <div className="h-20 w-full border-t border-rule/50 pt-2 font-mono text-[10px]">
+                <div className="h-16 w-full border-t border-rule/50 pt-2 font-mono text-[10px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={history}>
                       <XAxis dataKey="date" hide />
@@ -451,59 +665,160 @@ Our model models an operating margin of ${operatingMargin}%. For every 100bps ex
             </div>
           )}
 
-          {/* Tab 3: DCF Valuation */}
           {activeTab === "valuation" && (
             <div className="border border-ink p-5 bg-paper space-y-6">
-              <div className="border-b border-rule pb-2 flex items-center justify-between text-xs font-mono">
-                <span>Discounted Cash Flow Intrinsic Value Simulation</span>
-                <Sliders className="w-4 h-4 text-muted-foreground" />
+              {/* Model Selector Tabs */}
+              <div className="flex border-b border-rule font-mono text-[10px] uppercase bg-paper-2/20">
+                <button
+                  onClick={() => setValuationModel("dcf")}
+                  className={`px-3 py-2 border-r border-rule hover:bg-paper-2/40 ${
+                    valuationModel === "dcf" ? "bg-ink text-paper font-semibold" : "text-muted-foreground"
+                  }`}
+                >
+                  Discounted Cash Flow (DCF)
+                </button>
+                <button
+                  onClick={() => setValuationModel("graham")}
+                  className={`px-3 py-2 border-r border-rule hover:bg-paper-2/40 ${
+                    valuationModel === "graham" ? "bg-ink text-paper font-semibold" : "text-muted-foreground"
+                  }`}
+                >
+                  Graham Number Formula
+                </button>
+                <button
+                  onClick={() => setValuationModel("ddm")}
+                  className={`px-3 py-2 hover:bg-paper-2/40 ${
+                    valuationModel === "ddm" ? "bg-ink text-paper font-semibold" : "text-muted-foreground"
+                  }`}
+                >
+                  Dividend Discount Model (DDM)
+                </button>
               </div>
 
               <div className="grid grid-cols-12 gap-6">
-                {/* Sliders panel */}
+                {/* Model Inputs Panel */}
                 <div className="col-span-12 md:col-span-6 space-y-5">
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs font-mono">
-                      <span>Revenue Growth Rate (5 Yrs)</span>
-                      <span className="font-bold">{growthRate}%</span>
-                    </div>
-                    <input 
-                      type="range" min="5" max="40" step="1"
-                      value={growthRate} onChange={(e) => setGrowthRate(Number(e.target.value))}
-                      className="w-full accent-ink"
-                    />
-                  </div>
+                  {valuationModel === "dcf" && (
+                    <>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span>Revenue Growth Rate (5 Yrs)</span>
+                          <span className="font-bold">{growthRate}%</span>
+                        </div>
+                        <input 
+                          type="range" min="5" max="40" step="1"
+                          value={growthRate} onChange={(e) => setGrowthRate(Number(e.target.value))}
+                          className="w-full accent-ink"
+                        />
+                      </div>
 
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs font-mono">
-                      <span>Normalized Operating Margin</span>
-                      <span className="font-bold">{operatingMargin}%</span>
-                    </div>
-                    <input 
-                      type="range" min="5" max="40" step="1"
-                      value={operatingMargin} onChange={(e) => setOperatingMargin(Number(e.target.value))}
-                      className="w-full accent-ink"
-                    />
-                  </div>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span>Normalized Operating Margin</span>
+                          <span className="font-bold">{operatingMargin}%</span>
+                        </div>
+                        <input 
+                          type="range" min="5" max="40" step="1"
+                          value={operatingMargin} onChange={(e) => setOperatingMargin(Number(e.target.value))}
+                          className="w-full accent-ink"
+                        />
+                      </div>
 
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs font-mono">
-                      <span>Discount Rate (WACC)</span>
-                      <span className="font-bold">{wacc}%</span>
-                    </div>
-                    <input 
-                      type="range" min="6" max="15" step="0.1"
-                      value={wacc} onChange={(e) => setWacc(Number(e.target.value))}
-                      className="w-full accent-ink"
-                    />
-                  </div>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span>Discount Rate (WACC)</span>
+                          <span className="font-bold">{wacc}%</span>
+                        </div>
+                        <input 
+                          type="range" min="6" max="15" step="0.1"
+                          value={wacc} onChange={(e) => setWacc(Number(e.target.value))}
+                          className="w-full accent-ink"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {valuationModel === "graham" && (
+                    <>
+                      <div className="p-3 bg-paper-2/20 border border-rule space-y-2 font-mono text-[11px] leading-relaxed text-muted-foreground mb-4">
+                        <div className="font-bold text-ink uppercase text-[10px]">Graham Intrinsic Math</div>
+                        Formula: <span className="font-bold text-ink">√ (Multiplier × EPS × BVPS)</span>.
+                        Designed by Benjamin Graham to evaluate a defensive stock's maximum buy target.
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span>Graham Multiplier Coefficient</span>
+                          <span className="font-bold">{grahamCoef}</span>
+                        </div>
+                        <input 
+                          type="range" min="15.0" max="30.0" step="0.5"
+                          value={grahamCoef} onChange={(e) => setGrahamCoef(Number(e.target.value))}
+                          className="w-full accent-ink"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4 text-xs font-mono border border-rule p-3 bg-paper-2/10">
+                        <div>
+                          <div className="text-[10px] text-muted-foreground uppercase">Trailing EPS</div>
+                          <div className="font-bold text-ink mt-1">${(financials[financials.length - 1]?.eps || 2.5).toFixed(2)}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-muted-foreground uppercase">Proxy Book Value PS</div>
+                          <div className="font-bold text-ink mt-1">${((financials[financials.length - 1]?.equity || 50) / 1.5).toFixed(2)}</div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {valuationModel === "ddm" && (
+                    <>
+                      <div className="p-3 bg-paper-2/20 border border-rule space-y-2 font-mono text-[11px] leading-relaxed text-muted-foreground mb-4">
+                        <div className="font-bold text-ink uppercase text-[10px]">Gordon Growth Model Math</div>
+                        Formula: <span className="font-bold text-ink">V₀ = D₁ / (r - g)</span>.
+                        Where <span className="font-bold">D₁</span> is next year's dividend, <span className="font-bold">r</span> is the hurdle rate, and <span className="font-bold">g</span> is growth rate.
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span>Dividend Growth Rate (g)</span>
+                          <span className="font-bold">{ddmGrowth}%</span>
+                        </div>
+                        <input 
+                          type="range" min="1.0" max="15.0" step="0.5"
+                          value={ddmGrowth} onChange={(e) => setDdmGrowth(Number(e.target.value))}
+                          className="w-full accent-ink"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs font-mono">
+                          <span>Required Return / Discount (r)</span>
+                          <span className="font-bold">{ddmDiscount}%</span>
+                        </div>
+                        <input 
+                          type="range" min="5.0" max="20.0" step="0.5"
+                          value={ddmDiscount} onChange={(e) => setDdmDiscount(Number(e.target.value))}
+                          className="w-full accent-ink"
+                        />
+                      </div>
+
+                      {ddmDiscount <= ddmGrowth && (
+                        <div className="p-3 bg-negative/10 border border-negative/30 text-negative font-mono text-[10px] uppercase">
+                          WARNING: HURDLE RATE (r) MUST EXCEED GROWTH RATE (g) FOR THE MODEL TO BE MATHEMATICALLY VALID.
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 {/* Metrics output */}
                 <div className="col-span-12 md:col-span-6 border-2 border-dashed border-ink p-5 flex flex-col justify-between">
                   <div>
                     <span className="eyebrow text-muted-foreground">Model Intrinsic Value</span>
-                    <div className="font-serif text-4xl mt-1">${fmtPrice(dcfValuation)}</div>
+                    <div className="font-serif text-4xl mt-1">
+                      {currentValuation > 0 ? `$${fmtPrice(currentValuation)}` : "N/A (Invalid Parameters)"}
+                    </div>
                     
                     <div className="mt-3 flex items-center gap-2 text-xs font-mono">
                       <span>Current Market Price:</span>
@@ -512,20 +827,28 @@ Our model models an operating margin of ${operatingMargin}%. For every 100bps ex
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-rule flex items-center gap-3">
-                    {dcfValuation > currentQuote.price ? (
+                    {currentValuation > 0 && currentValuation > currentQuote.price ? (
                       <div className="flex items-center gap-2 text-positive font-mono text-xs">
                         <TrendingUp className="w-5 h-5" />
                         <div>
-                          <div className="font-bold">UNDERVALUED BY {Math.abs(((dcfValuation - currentQuote.price)/currentQuote.price)*100).toFixed(0)}%</div>
+                          <div className="font-bold">UNDERVALUED BY {Math.abs(((currentValuation - currentQuote.price)/currentQuote.price)*100).toFixed(0)}%</div>
                           <div className="text-[10px] text-muted-foreground">Represents trade opportunity with margin of safety.</div>
+                        </div>
+                      </div>
+                    ) : currentValuation > 0 ? (
+                      <div className="flex items-center gap-2 text-negative font-mono text-xs">
+                        <AlertTriangle className="w-5 h-5" />
+                        <div>
+                          <div className="font-bold">OVERVALUED BY {Math.abs(((currentValuation - currentQuote.price)/currentQuote.price)*100).toFixed(0)}%</div>
+                          <div className="text-[10px] text-muted-foreground">Premium valuation may fully price growth forecasts.</div>
                         </div>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 text-negative font-mono text-xs">
                         <AlertTriangle className="w-5 h-5" />
                         <div>
-                          <div className="font-bold">OVERVALUED BY {Math.abs(((dcfValuation - currentQuote.price)/currentQuote.price)*100).toFixed(0)}%</div>
-                          <div className="text-[10px] text-muted-foreground">Premium valuation may fully price growth forecasts.</div>
+                          <div className="font-bold">MODEL INVALID</div>
+                          <div className="text-[10px] text-muted-foreground">Verify inputs (hurdle rate must exceed growth).</div>
                         </div>
                       </div>
                     )}

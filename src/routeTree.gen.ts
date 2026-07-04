@@ -13,11 +13,15 @@ import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as ScreenerRouteImport } from './routes/screener'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as NewsRouteImport } from './routes/news'
+import { Route as InsiderRouteImport } from './routes/insider'
 import { Route as EconomicRouteImport } from './routes/economic'
 import { Route as EarningsRouteImport } from './routes/earnings'
+import { Route as DividendRouteImport } from './routes/dividend'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as CopilotRouteImport } from './routes/copilot'
+import { Route as CompareRouteImport } from './routes/compare'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CompanyTickerRouteImport } from './routes/company.$ticker'
 
@@ -41,6 +45,11 @@ const NewsRoute = NewsRouteImport.update({
   path: '/news',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InsiderRoute = InsiderRouteImport.update({
+  id: '/insider',
+  path: '/insider',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EconomicRoute = EconomicRouteImport.update({
   id: '/economic',
   path: '/economic',
@@ -49,6 +58,11 @@ const EconomicRoute = EconomicRouteImport.update({
 const EarningsRoute = EarningsRouteImport.update({
   id: '/earnings',
   path: '/earnings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DividendRoute = DividendRouteImport.update({
+  id: '/dividend',
+  path: '/dividend',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -61,9 +75,19 @@ const CopilotRoute = CopilotRouteImport.update({
   path: '/copilot',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompareRoute = CompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -79,11 +103,15 @@ const CompanyTickerRoute = CompanyTickerRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
+  '/compare': typeof CompareRoute
   '/copilot': typeof CopilotRoute
   '/dashboard': typeof DashboardRoute
+  '/dividend': typeof DividendRoute
   '/earnings': typeof EarningsRoute
   '/economic': typeof EconomicRoute
+  '/insider': typeof InsiderRoute
   '/news': typeof NewsRoute
   '/portfolio': typeof PortfolioRoute
   '/screener': typeof ScreenerRoute
@@ -92,11 +120,15 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
+  '/compare': typeof CompareRoute
   '/copilot': typeof CopilotRoute
   '/dashboard': typeof DashboardRoute
+  '/dividend': typeof DividendRoute
   '/earnings': typeof EarningsRoute
   '/economic': typeof EconomicRoute
+  '/insider': typeof InsiderRoute
   '/news': typeof NewsRoute
   '/portfolio': typeof PortfolioRoute
   '/screener': typeof ScreenerRoute
@@ -106,11 +138,15 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
+  '/compare': typeof CompareRoute
   '/copilot': typeof CopilotRoute
   '/dashboard': typeof DashboardRoute
+  '/dividend': typeof DividendRoute
   '/earnings': typeof EarningsRoute
   '/economic': typeof EconomicRoute
+  '/insider': typeof InsiderRoute
   '/news': typeof NewsRoute
   '/portfolio': typeof PortfolioRoute
   '/screener': typeof ScreenerRoute
@@ -121,11 +157,15 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/auth'
+    | '/compare'
     | '/copilot'
     | '/dashboard'
+    | '/dividend'
     | '/earnings'
     | '/economic'
+    | '/insider'
     | '/news'
     | '/portfolio'
     | '/screener'
@@ -134,11 +174,15 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/auth'
+    | '/compare'
     | '/copilot'
     | '/dashboard'
+    | '/dividend'
     | '/earnings'
     | '/economic'
+    | '/insider'
     | '/news'
     | '/portfolio'
     | '/screener'
@@ -147,11 +191,15 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/auth'
+    | '/compare'
     | '/copilot'
     | '/dashboard'
+    | '/dividend'
     | '/earnings'
     | '/economic'
+    | '/insider'
     | '/news'
     | '/portfolio'
     | '/screener'
@@ -161,11 +209,15 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
   AuthRoute: typeof AuthRoute
+  CompareRoute: typeof CompareRoute
   CopilotRoute: typeof CopilotRoute
   DashboardRoute: typeof DashboardRoute
+  DividendRoute: typeof DividendRoute
   EarningsRoute: typeof EarningsRoute
   EconomicRoute: typeof EconomicRoute
+  InsiderRoute: typeof InsiderRoute
   NewsRoute: typeof NewsRoute
   PortfolioRoute: typeof PortfolioRoute
   ScreenerRoute: typeof ScreenerRoute
@@ -203,6 +255,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/insider': {
+      id: '/insider'
+      path: '/insider'
+      fullPath: '/insider'
+      preLoaderRoute: typeof InsiderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/economic': {
       id: '/economic'
       path: '/economic'
@@ -215,6 +274,13 @@ declare module '@tanstack/react-router' {
       path: '/earnings'
       fullPath: '/earnings'
       preLoaderRoute: typeof EarningsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dividend': {
+      id: '/dividend'
+      path: '/dividend'
+      fullPath: '/dividend'
+      preLoaderRoute: typeof DividendRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -231,11 +297,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CopilotRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compare': {
+      id: '/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof CompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth': {
       id: '/auth'
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -257,11 +337,15 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
   AuthRoute: AuthRoute,
+  CompareRoute: CompareRoute,
   CopilotRoute: CopilotRoute,
   DashboardRoute: DashboardRoute,
+  DividendRoute: DividendRoute,
   EarningsRoute: EarningsRoute,
   EconomicRoute: EconomicRoute,
+  InsiderRoute: InsiderRoute,
   NewsRoute: NewsRoute,
   PortfolioRoute: PortfolioRoute,
   ScreenerRoute: ScreenerRoute,
